@@ -7,6 +7,7 @@ let conversationHistory = [];
 let botResponseTimer = null;
 let lastMessageCount = 0; // Track the number of messages to detect new ones
 let lastRespondedAt = 0;  // Track when the bot last responded
+let lastProcessedMessageIds = new Set(); // Track which message IDs we've already processed
 
 // DOM elements
 const setupPanel = document.getElementById('setup-panel');
@@ -249,9 +250,6 @@ async function generateBotResponse() {
   botThinking = true;
   lastThinkTime = Date.now();
   
-  // Show thinking indicator
-  thinkingIndicator.classList.remove('hidden');
-  
   try {
     const userPresence = room.presence[room.clientId] || {};
     
@@ -337,23 +335,45 @@ function startBotThinkingCycle() {
     clearInterval(botResponseTimer);
   }
   
-  // Initialize lastMessageCount with current message count
-  lastMessageCount = Object.keys(room.roomState?.messages || {}).length;
+  // Initialize tracking variables
+  lastProcessedMessageIds = new Set(Object.keys(room.roomState?.messages || {}));
   lastRespondedAt = Date.now();
   
   // Set up timer to trigger bot responses every 7 seconds
   botResponseTimer = setInterval(() => {
-    const currentMessageCount = Object.keys(room.roomState?.messages || {}).length;
+    // Get current messages
+    const currentMessages = room.roomState?.messages || {};
+    const currentMessageIds = new Set(Object.keys(currentMessages));
+    
+    // Find new messages that aren't from our own bot
+    const newMessages = Object.entries(currentMessages).filter(([id, msg]) => {
+      return !lastProcessedMessageIds.has(id) && // Not processed yet
+             msg.clientId !== room.clientId; // Not from our own client
+    });
+    
     const timeSinceLastResponse = Date.now() - lastRespondedAt;
     
-    // Only generate a response if:
-    // 1. There are new messages since the last response
-    // 2. At least 7 seconds have passed since last response
-    if (currentMessageCount > lastMessageCount && timeSinceLastResponse >= 7000) {
+    // Only generate a response if there are new messages from others and enough time has passed
+    if (newMessages.length > 0 && timeSinceLastResponse >= 7000) {
+      // Hide thinking indicator if it's visible
+      if (!thinkingIndicator.classList.contains('hidden')) {
+        thinkingIndicator.classList.add('hidden');
+      }
+      
+      // Show thinking indicator
+      thinkingIndicator.classList.remove('hidden');
+      
+      // Generate response
       generateBotResponse();
+      
       // Update tracking variables after responding
-      lastMessageCount = currentMessageCount;
+      lastProcessedMessageIds = new Set(currentMessageIds);
       lastRespondedAt = Date.now();
+    } else {
+      // Hide thinking indicator if no new messages
+      if (!thinkingIndicator.classList.contains('hidden')) {
+        thinkingIndicator.classList.add('hidden');
+      }
     }
   }, 1000); // Check more frequently to respond when conditions are met
 }
