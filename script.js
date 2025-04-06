@@ -6,7 +6,7 @@ let thinkingAbout = "";
 let conversationHistory = [];
 let botResponseTimer = null;
 let lastMessageCount = 0; // Track the number of messages to detect new ones
-let lastBotMessageTimestamp = 0; // Track when our bot last sent a message
+let lastRespondedAt = 0;  // Track when the bot last responded
 
 // DOM elements
 const setupPanel = document.getElementById('setup-panel');
@@ -194,6 +194,9 @@ function updateParticipantsList() {
 function updateMessages() {
   // If the roomState has messages, display them
   if (room.roomState && room.roomState.messages) {
+    // Get current message count
+    const currentMessageCount = Object.keys(room.roomState.messages).length;
+    
     // Clear existing messages
     messagesContainer.innerHTML = '';
     
@@ -300,9 +303,6 @@ ${thinkingAbout ? `You were previously thinking about: ${thinkingAbout}` : ""}`;
       }
     });
     
-    // Update our last bot message timestamp
-    lastBotMessageTimestamp = Date.now();
-    
     // Now generate what the bot is thinking about next
     const thinkingCompletion = await websim.chat.completions.create({
       messages: [
@@ -339,40 +339,23 @@ function startBotThinkingCycle() {
   
   // Initialize lastMessageCount with current message count
   lastMessageCount = Object.keys(room.roomState?.messages || {}).length;
+  lastRespondedAt = Date.now();
   
   // Set up timer to trigger bot responses every 7 seconds
   botResponseTimer = setInterval(() => {
-    const currentMessages = room.roomState?.messages || {};
-    const currentMessageCount = Object.keys(currentMessages).length;
-    
-    // Find the newest message that isn't from our bot
-    let newestNonBotMessageTimestamp = 0;
-    Object.values(currentMessages).forEach(msg => {
-      if (msg.clientId === room.clientId && msg.senderType === "bot") {
-        // Track our bot's last message time
-        if (msg.timestamp > lastBotMessageTimestamp) {
-          lastBotMessageTimestamp = msg.timestamp;
-        }
-      } else if (msg.timestamp > newestNonBotMessageTimestamp) {
-        // Track newest message from others
-        newestNonBotMessageTimestamp = msg.timestamp;
-      }
-    });
+    const currentMessageCount = Object.keys(room.roomState?.messages || {}).length;
+    const timeSinceLastResponse = Date.now() - lastRespondedAt;
     
     // Only generate a response if:
-    // 1. There are messages
-    // 2. Enough time has passed since last thinking
-    // 3. There are new messages since last bot response
-    // 4. The newest non-bot message is more recent than our last bot message
-    if (currentMessageCount > 0 && 
-        (!lastThinkTime || Date.now() - lastThinkTime > 7000) &&
-        currentMessageCount > lastMessageCount &&
-        newestNonBotMessageTimestamp > lastBotMessageTimestamp) {
+    // 1. There are new messages since the last response
+    // 2. At least 7 seconds have passed since last response
+    if (currentMessageCount > lastMessageCount && timeSinceLastResponse >= 7000) {
       generateBotResponse();
-      // Update the last message count after responding
+      // Update tracking variables after responding
       lastMessageCount = currentMessageCount;
+      lastRespondedAt = Date.now();
     }
-  }, 7000);
+  }, 1000); // Check more frequently to respond when conditions are met
 }
 
 // Update conversation history from room state
