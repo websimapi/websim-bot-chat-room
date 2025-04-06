@@ -5,6 +5,7 @@ let lastThinkTime = 0;
 let thinkingAbout = "";
 let conversationHistory = [];
 let botResponseTimer = null;
+let lastMessageCount = 0; // Track the number of messages to detect new ones
 
 // DOM elements
 const setupPanel = document.getElementById('setup-panel');
@@ -332,12 +333,21 @@ function startBotThinkingCycle() {
     clearInterval(botResponseTimer);
   }
   
+  // Initialize lastMessageCount with current message count
+  lastMessageCount = Object.keys(room.roomState?.messages || {}).length;
+  
   // Set up timer to trigger bot responses every 7 seconds
   botResponseTimer = setInterval(() => {
-    // Only generate a response if there are messages and enough time has passed
-    if (Object.keys(room.roomState?.messages || {}).length > 0 && 
-        (!lastThinkTime || Date.now() - lastThinkTime > 7000)) {
+    const currentMessageCount = Object.keys(room.roomState?.messages || {}).length;
+    
+    // Only generate a response if there are messages, enough time has passed,
+    // and new messages have been added since last response
+    if (currentMessageCount > 0 && 
+        (!lastThinkTime || Date.now() - lastThinkTime > 7000) &&
+        currentMessageCount > lastMessageCount) {
       generateBotResponse();
+      // Update the last message count after responding
+      lastMessageCount = currentMessageCount;
     }
   }, 7000);
 }
@@ -383,4 +393,3 @@ document.addEventListener('DOMContentLoaded', () => {
     }
   });
 });
-
